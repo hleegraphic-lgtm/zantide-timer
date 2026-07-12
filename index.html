@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ZANTIDE TIMER : 고요하게 고여드는 시간</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">    <style>
+        :root {
+            --bg-color: #fafafa;
+            --main-color: #111111;
+            --accent-color: #555555;
+            --transition-speed: 0.5s;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--main-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 100vh;
+            overflow: hidden;
+            box-sizing: border-box;
+            padding: 40px 20px;
+            transition: background-color var(--transition-speed), color var(--transition-speed);
+        }
+
+        /* 6가지 감성 무드 테마 스타일 */
+        body.theme-work { --bg-color: #eceff1; --main-color: #37474f; }
+        body.theme-memory { --bg-color: #efebe9; --main-color: #4e342e; }
+        body.theme-reading { --bg-color: #121214; --main-color: #e0e0e0; }
+        body.theme-cram { --bg-color: #f1f8e9; --main-color: #2e7d32; }
+        body.theme-zen { --bg-color: #fffde7; --main-color: #f57f17; }
+        body.theme-daily { --bg-color: #e0f7fa; --main-color: #006064; }
+
+        /* 몰입 모드 시 숨겨질 요소 */
+        .fade-element {
+            transition: opacity var(--transition-speed) ease, visibility var(--transition-speed);
+            opacity: 1;
+            visibility: visible;
+        }
+
+        body.focus-mode .fade-element {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        /* 상단 영역 */
+        .header-area {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            z-index: 10;
+        }
+
+        .toolbar-wrapper {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            align-items: center;
+        }
+
+        .toolbar-container {
+            width: 100%;
+            overflow-x: auto;
+            white-space: nowrap;
+            scrollbar-width: none;
+            cursor: grab;
+            user-select: none;
+        }
+        .toolbar-container:active { cursor: grabbing; }
+        .toolbar-container::-webkit-scrollbar { display: none; }
+
+        .toolbar { display: inline-flex; gap: 12px; padding: 0 10px; }
+
+        .theme-btn {
+            background: none;
+            border: 1px solid var(--main-color);
+            color: var(--main-color);
+            padding: 8px 18px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .theme-btn.active {
+            background-color: var(--main-color);
+            color: var(--bg-color);
+        }
+
+        .mini-player {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            max-width: 400px;
+            opacity: 0.7;
+            transition: opacity 0.3s;
+        }
+        .mini-player.is-muted { opacity: 0.3; pointer-events: none; }
+        .mini-player:hover { opacity: 1; }
+
+        .track-info {
+            font-size: 13px;
+            font-weight: 400;
+            letter-spacing: 0.5px;
+        }
+
+        .player-controls {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .player-ctrl-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            outline: none;
+        }
+        
+        .player-ctrl-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: var(--main-color);
+            opacity: 0.4;
+            transition: opacity 0.2s, fill 0.2s;
+        }
+        .player-ctrl-btn:hover svg { opacity: 0.7; }
+
+        .player-ctrl-btn.active svg {
+            opacity: 1;
+            fill: var(--main-color);
+        }
+
+        .player-ctrl-btn:not(#randomBtn):active svg {
+            opacity: 1;
+            transform: scale(0.9);
+        }
+
+        /* 메인 뷰 */
+        .main-view {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1;
+            width: 100%;
+            position: relative;
+        }
+
+        .center-trigger {
+            position: relative;
+            width: 240px;
+            height: 240px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            outline: none;
+        }
+
+        .signature-object {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            stroke: var(--main-color);
+            stroke-width: 2;
+            fill: none;
+            stroke-dasharray: 4 2 1 3;
+            transition: stroke var(--transition-speed);
+            z-index: 1;
+        }
+
+        .center-icon {
+            font-size: 48px;
+            color: var(--main-color);
+            z-index: 2;
+            transition: transform 0.2s, opacity 0.3s;
+            opacity: 0.8;
+            user-select: none;
+        }
+        .center-trigger:hover .center-icon {
+            opacity: 1;
+            transform: scale(1.1);
+        }
+
+        body.focus-mode .center-icon { opacity: 0; }
+        body.focus-mode .center-trigger:hover .center-icon { opacity: 0; }
+
+        body.timer-running .signature-object {
+            animation: pulse 4s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1) rotate(0deg); opacity: 0.8; }
+            50% { transform: scale(1.04) rotate(1.5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 0.8; }
+        }
+
+        .timer-display {
+            font-size: 64px;
+            font-weight: 300;
+            margin-top: 10px;
+            margin-bottom: 15px;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 2px;
+            user-select: none;
+        }
+
+        /* 하단 컨트롤러 구조 통합 및 개선 */
+        .controller {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            z-index: 10;
+        }
+
+        .time-presets { display: flex; gap: 15px; }
+
+        .preset-btn {
+            background: none;
+            border: none;
+            color: var(--main-color);
+            font-size: 16px;
+            padding: 5px 10px;
+            cursor: pointer;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+        .preset-btn:hover { opacity: 1; }
+
+        /* [수정] 설정란 가로 배치 컨테이너 */
+        .bottom-settings-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            padding: 0 10px;
+            box-sizing: border-box;
+        }
+
+        /* 왼쪽 정렬된 알림 설정 그룹 */
+        .settings-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            align-items: flex-start; /* 왼쪽 정렬 */
+            flex-grow: 1;
+        }
+
+        .alert-setting {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        .alert-setting input[type="checkbox"] {
+            cursor: pointer;
+            accent-color: var(--main-color);
+            width: 16px;
+            height: 16px;
+        }
+
+        /* [추가] 중간 세로 구분선 */
+        .settings-divider {
+            width: 1px;
+            height: 40px;
+            background-color: var(--main-color);
+            opacity: 0.2;
+            margin: 0 20px;
+            flex-shrink: 0;
+        }
+
+        /* [추가] 우측 다국어 스위치 컴포넌트 구역 */
+        .lang-switch-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            user-select: none;
+            flex-shrink: 0;
+        }
+
+        /* 감성적인 토글 스위치 베이스 스타일 */
+        .switch-label {
+            position: relative;
+            display: inline-block;
+            width: 54px;
+            height: 28px;
+            cursor: pointer;
+        }
+        .switch-label input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .switch-slider {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: transparent;
+            border: 1px solid var(--main-color);
+            border-radius: 28px;
+            transition: var(--transition-speed);
+            opacity: 0.6;
+        }
+        .switch-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px; width: 20px;
+            left: 3px; bottom: 3px;
+            background-color: var(--main-color);
+            border-radius: 50%;
+            transition: 0.3s ease;
+        }
+        /* 스위치가 켜졌을 때 (ENG 상태) */
+        input:checked + .switch-slider:before {
+            transform: translateX(26px);
+        }
+        .switch-label:hover .switch-slider {
+            opacity: 1;
+        }
+
+        /* 스위치 하단 언어 인디케이터 */
+        .lang-indicator {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 1px;
+            opacity: 0.5;
+            transition: opacity 0.3s;
+        }
+
+        .copyright {
+            font-size: 11px;
+            opacity: 0.4;
+            letter-spacing: 0.5px;
+            margin-top: -5px;
+            user-select: none;
+        }
+
+        .info-msg {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0;
+            transition: opacity 0.5s;
+            pointer-events: none;
+        }
+        body.focus-mode .info-msg { opacity: 0.4; }
+    </style>
+</head>
+<body class="theme-work" onclick="handleBodyClick(event)">
+
+    <div class="header-area fade-element">
+        <div class="toolbar-wrapper">
+            <div class="toolbar-container" id="toolbarContainer">
+                <div class="toolbar" id="toolbarGroup">
+                    </div>
+            </div>
+        </div>
+
+        <div class="mini-player" id="miniPlayerUI">
+            <div class="track-info" id="trackTitle">재생 대기 중</div>
+            <div class="player-controls">
+                <button class="player-ctrl-btn" id="randomBtn" onclick="toggleRandom(event)">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M10 16V14H12.6L9.425 10.825L10.85 9.4L14 12.55V10H16V16H10ZM1.4 16L0 14.6L12.6 2H10V0H16V6H14V3.4L1.4 16ZM5.175 6.575L0 1.4L1.4 0L6.575 5.175L5.175 6.575Z"/>
+                    </svg>
+                </button>
+                <button class="player-ctrl-btn" onclick="prevTrack(event)">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M0 0V16H2V0H0ZM4 7.86426L11.8662 15.7256L13.2803 14.3115L6.8291 7.86328L13.2783 1.41406L11.8643 0L4 7.86426Z"/>
+                    </svg>
+                </button>
+                <button class="player-ctrl-btn" onclick="nextTrack(event)">
+                    <svg viewBox="0 0 24 24">
+                        <path d="M13.2803 0V16H11.2803V0H13.2803ZM9.28027 7.86426L1.41406 15.7256L0 14.3115L6.45117 7.86328L0.00195312 1.41406L1.41602 0L9.28027 7.86426Z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-view">
+        <button class="center-trigger" onclick="handleCenterClick(event)">
+            <svg class="signature-object" viewBox="0 0 100 100">
+                <path d="M50,10 C25,12 12,28 10,50 C8,75 28,88 50,90 C75,88 88,72 90,50 C92,25 72,8 50,10 Z" stroke-linecap="round"/>
+                <path d="M50,25 C35,27 27,38 25,50 C23,65 38,73 50,75 C65,73 73,62 75,50 C77,35 62,23 50,25 Z" stroke-linecap="round" opacity="0.5"/>
+            </svg>
+            <div class="center-icon" id="centerIcon">▶</div>
+        </button>
+        
+        <div class="timer-display" id="timerDisplay">25:00</div>
+    </div>
+
+    <div class="controller fade-element">
+        <div class="time-presets" id="presetsGroup">
+            </div>
+
+        <div class="bottom-settings-bar">
+            <div class="settings-group">
+                <div class="alert-setting">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        <input type="checkbox" id="bgMuteToggle" onchange="toggleBgMute()">
+                        <span id="labelMute">배경 음악 무음(Mute) 모드</span>
+                    </label>
+                </div>
+                <div class="alert-setting">
+                    <label style="cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        <input type="checkbox" id="soundAlertToggle" checked>
+                        <span id="labelAlert">종료 시 알림음 울리기</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
+            <div class="lang-switch-zone" onclick="event.stopPropagation()">
+                <label class="switch-label">
+                    <input type="checkbox" id="langSwitch" onchange="handleLangSwitch(this)">
+                    <span class="switch-slider"></span>
+                </label>
+                <div class="lang-indicator" id="langIndicator">KOR</div>
+            </div>
+        </div>
+
+        <div class="copyright">© 2026 Dipenta. All rights reserved.</div>
+    </div>
+
+    <div class="info-msg" id="infoMsg">화면 어디든 터치하면 메뉴가 나타납니다</div>
+
+    <script>
+        let countdown;
+        let timeLeft = 25 * 60; 
+        let isRunning = false;
+        let focusTimeout;
+
+        let currentAudio = null;
+        let currentMusicIndex = 1; 
+        let isRandom = true; 
+        let isMuted = false; 
+        let currentLang = 'kor';
+
+        const langData = {
+            kor: {
+                infoMsg: "화면 어디든 터치하면 메뉴가 나타납니다",
+                labelMute: "배경 음악 무음 모드",
+                labelAlert: "종료 시 알림음 울리기",
+                ready: "재생 대기 중",
+                mutedText: "무음 모드 활성화됨",
+                promptMsg: "원하는 몰입 시간을 분 단위로, 숫자만 입력하세요:",
+                alertEnd: "🎉 몰입 시간이 끝났습니다!",
+                customBtn: "직접 입력",
+                themes: {
+                    work: "💼 업무·코딩", memory: "🗒️ 암기 학습", reading: "📖 독서·기획",
+                    cram: "⚡ 벼락치기", zen: "🪨 마음 안정", daily: "🫧 일상 루틴"
+                },
+                music: {
+                    1: "고요한 추진", 2: "중력의 샘", 3: "창문의 궤적", 4: "본질의 심연", 5: "흔들림 없는 궤적", 
+                    6: "낡은 벨벳 커튼", 7: "창가에서의 화요일", 8: "새벽 4시의 커피", 9: "깊은 물 속에서", 10: "푸른 맥박",
+                    11: "펠트와 대리석", 12: "새벽녘에", 13: "아치 너머로", 14: "나뭇잎에 비춘 햇살", 15: "초록의 틈새",
+                    16: "내면의 지평선", 17: "부드러운 공기", 18: "정오의 여백", 19: "다정한 이끌림", 20: "심해의 고요",
+                    21: "돌과 흐르는 물", 22: "호흡이 만나는 곳", 23: "그저 잔잔히 젖어들 뿐", 24: "깊은 숨결", 25: "부엉이가 머무는 밤의 숲",
+                    26: "토요일의 리듬", 27: "부드러운 일상", 28: "바닥의 조각 빛", 29: "해안 도로", 30: "한낮의 테라스"
+                }
+            },
+            eng: {
+                infoMsg: "Touch anywhere to show menu",
+                labelMute: "Mute Background Music",
+                labelAlert: "Sound Alert on End",
+                ready: "Ready",
+                mutedText: "Mute Mode Active",
+                promptMsg: "Enter timer duration in minutes:",
+                alertEnd: "🎉 Focus time is over!",
+                customBtn: "Custom",
+                themes: {
+                    work: "💼 WORK", memory: "🗒️ MEMORY", reading: "📖 READING",
+                    cram: "⚡ CRAMMING", zen: "🪨 ZEN", daily: "🫧 DAILY ROUTINE"
+                },
+                music: {
+                    1: "Quiet Momentum", 2: "Gravity Well", 3: "Window Geometry", 4: "Root State", 5: "Steady Course", 
+                    6: "Worn Velvet Curtains", 7: "Tuesday at the Window", 8: "Coffee by 4AM", 9: "Steady Undercurrent", 10: "Tide’s Breath",
+                    11: "Felt and Marble", 12: "Before the Day Begins", 13: "Under the Archway", 14: "Sunlight on the Leaves", 15: "Sunlight Through Leaves",
+                    16: "Inner Horizon", 17: "Velvet Air", 18: "Before the Noon Bell", 19: "Gravity’s Gentle Pull", 20: "Seven Leagues Beneath",
+                    21: "Stone and Water", 22: "Where Breath Meets Stillness", 23: "The Weight of Rain", 24: "Deep Inhale", 25: "Where the Owl Rests",
+                    26: "Saturday Motion", 27: "The Velvet Routine", 28: "Sunlight on the Floor", 29: "Coastal Route", 30: "Terrace at Noon"
+                }
+            }
+        };
+        
+        const themeMusicMap = {
+            work: [1, 2, 3, 4, 5], memory: [6, 7, 8, 9, 10], reading: [11, 12, 13, 14, 15],
+            cram: [16, 17, 18, 19, 20], zen: [21, 22, 23, 24, 25], daily: [26, 27, 28, 29, 30]
+        };
+        let currentTheme = 'work';
+        let currentTrackSubIndex = 0;
+
+        function renderLanguage() {
+            const data = langData[currentLang];
+            
+            document.getElementById('infoMsg').textContent = data.infoMsg;
+            document.getElementById('labelMute').textContent = data.labelMute;
+            document.getElementById('labelAlert').textContent = data.labelAlert;
+            document.getElementById('langIndicator').textContent = currentLang.toUpperCase();
+            
+            if (isMuted) {
+                document.getElementById('trackTitle').textContent = data.mutedText;
+            } else if (!isRunning && currentAudio === null) {
+                document.getElementById('trackTitle').textContent = data.ready;
+            } else {
+                document.getElementById('trackTitle').textContent = data.music[currentMusicIndex];
+            }
+
+            const toolbarGroup = document.getElementById('toolbarGroup');
+            toolbarGroup.innerHTML = '';
+            Object.keys(themeMusicMap).forEach(theme => {
+                const btn = document.createElement('button');
+                btn.className = `theme-btn ${currentTheme === theme ? 'active' : ''}`;
+                btn.onclick = () => changeTheme(theme);
+                btn.textContent = data.themes[theme];
+                toolbarGroup.appendChild(btn);
+            });
+
+            const presetsGroup = document.getElementById('presetsGroup');
+            presetsGroup.innerHTML = `
+                <button class="preset-btn" onclick="setTime(10)">10${currentLang === 'kor' ? '분' : 'min'}</button>
+                <button class="preset-btn" onclick="setTime(25)">25${currentLang === 'kor' ? '분' : 'min'}</button>
+                <button class="preset-btn" onclick="setTime(50)">50${currentLang === 'kor' ? '분' : 'min'}</button>
+                <button class="preset-btn" onclick="promptTime()">${data.customBtn}</button>
+            `;
+        }
+
+        // [수정] 스위치 토글 핸들러 함수
+        function handleLangSwitch(cb) {
+            currentLang = cb.checked ? 'eng' : 'kor';
+            renderLanguage();
+        }
+
+        function updateDisplay() {
+            const minutes = Math.floor(timeLeft / 60);
+            const seconds = timeLeft % 60;
+            document.getElementById('timerDisplay').textContent = 
+                `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function setTime(minutes) {
+            if (isRunning) toggleTimer(); 
+            timeLeft = minutes * 60;
+            updateDisplay();
+        }
+
+        function promptTime() {
+            const userMinutes = prompt(langData[currentLang].promptMsg, "25");
+            if (userMinutes && !isNaN(userMinutes) && userMinutes > 0) {
+                setTime(parseInt(userMinutes));
+            }
+        }
+
+        function changeTheme(themeName) {
+            currentTheme = themeName;
+            document.body.className = `theme-${themeName}`;
+            if (isRunning) document.body.classList.add('timer-running');
+            
+            document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('active'));
+            renderLanguage();
+
+            const tracks = themeMusicMap[themeName];
+            if (isRandom) {
+                currentTrackSubIndex = Math.floor(Math.random() * tracks.length);
+            } else {
+                currentTrackSubIndex = 0;
+            }
+            currentMusicIndex = tracks[currentTrackSubIndex];
+
+            if (isRunning) playMusicWithFade();
+            else document.getElementById('trackTitle').textContent = langData[currentLang].music[currentMusicIndex];
+        }
+
+        function toggleRandom(e) {
+            if(e) e.stopPropagation(); 
+            isRandom = !isRandom;
+            const rBtn = document.getElementById('randomBtn');
+            if (isRandom) rBtn.classList.add('active');
+            else rBtn.classList.remove('active');
+        }
+
+        function toggleBgMute() {
+            isMuted = document.getElementById('bgMuteToggle').checked;
+            const playerUI = document.getElementById('miniPlayerUI');
+            
+            if (isMuted) {
+                playerUI.classList.add('is-muted');
+                document.getElementById('trackTitle').textContent = langData[currentLang].mutedText;
+                if (currentAudio) { currentAudio.pause(); }
+            } else {
+                playerUI.classList.remove('is-muted');
+                document.getElementById('trackTitle').textContent = langData[currentLang].music[currentMusicIndex];
+                if (isRunning) { playMusicWithFade(); }
+            }
+        }
+
+        function nextTrack(e) {
+            if(e) e.stopPropagation();
+            const tracks = themeMusicMap[currentTheme];
+            if (isRandom) {
+                currentTrackSubIndex = Math.floor(Math.random() * tracks.length);
+            } else {
+                currentTrackSubIndex = (currentTrackSubIndex + 1) % tracks.length;
+            }
+            currentMusicIndex = tracks[currentTrackSubIndex];
+
+            if (isRunning) playMusicWithFade();
+            else document.getElementById('trackTitle').textContent = langData[currentLang].music[currentMusicIndex];
+        }
+
+        function prevTrack(e) {
+            if(e) e.stopPropagation();
+            const tracks = themeMusicMap[currentTheme];
+            if (isRandom) {
+                currentTrackSubIndex = Math.floor(Math.random() * tracks.length);
+            } else {
+                currentTrackSubIndex = (currentTrackSubIndex - 1 + tracks.length) % tracks.length;
+            }
+            currentMusicIndex = tracks[currentTrackSubIndex];
+
+            if (isRunning) playMusicWithFade();
+            else document.getElementById('trackTitle').textContent = langData[currentLang].music[currentMusicIndex];
+        }
+
+        function handleBodyClick(e) {
+            if (document.body.classList.contains('focus-mode')) {
+                exitFocusMode();
+            }
+        }
+
+        function handleCenterClick(e) {
+            if(e) e.stopPropagation(); 
+            if (document.body.classList.contains('focus-mode')) {
+                exitFocusMode();
+            } else {
+                toggleTimer();
+            }
+        }
+
+        function toggleTimer() {
+            const icon = document.getElementById('centerIcon');
+
+            if (!isRunning) {
+                isRunning = true;
+                icon.textContent = "❚❚"; 
+                document.body.classList.add('timer-running');
+                
+                if (!isMuted) playMusicWithFade();
+
+                focusTimeout = setTimeout(() => {
+                    if (isRunning) document.body.classList.add('focus-mode');
+                }, 2000);
+
+                countdown = setInterval(() => {
+                    if (timeLeft > 0) {
+                        timeLeft--;
+                        updateDisplay();
+                    } else {
+                        handleTimerEnd();
+                    }
+                }, 1000);
+
+            } else {
+                isRunning = false;
+                icon.textContent = "▶"; 
+                document.body.classList.remove('timer-running');
+                exitFocusMode();
+
+                clearInterval(countdown);
+                clearTimeout(focusTimeout);
+                
+                if (!isMuted) stopMusicWithFade();
+            }
+        }
+
+        function handleTimerEnd() {
+            clearInterval(countdown);
+            if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+
+            const isSoundOn = document.getElementById('soundAlertToggle').checked;
+            if (isSoundOn) {
+                try {
+                    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    const oscillator = audioCtx.createOscillator();
+                    const gainNode = audioCtx.createGain();
+                    oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
+                    oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(587.33, audioCtx.currentTime); 
+                    gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                    oscillator.start(); gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
+                    oscillator.stop(audioCtx.currentTime + 0.8);
+                } catch (e) { console.log(e); }
+            }
+
+            isRunning = false;
+            document.getElementById('centerIcon').textContent = "▶";
+            document.body.className = `theme-${currentTheme}`;
+            exitFocusMode();
+            
+            setTimeout(() => {
+                alert(langData[currentLang].alertEnd);
+                timeLeft = 25 * 60; 
+                updateDisplay();
+            }, 100);
+        }
+
+        function exitFocusMode() {
+            if (document.body.classList.contains('focus-mode')) {
+                document.body.classList.remove('focus-mode');
+                clearTimeout(focusTimeout);
+                if (isRunning) {
+                    focusTimeout = setTimeout(() => {
+                        if (isRunning) document.body.classList.add('focus-mode');
+                    }, 3000);
+                }
+            }
+        }
+
+        function playMusicWithFade() {
+            if (isMuted) return; 
+            if (currentAudio) { currentAudio.pause(); }
+
+            document.getElementById('trackTitle').textContent = langData[currentLang].music[currentMusicIndex];
+            currentAudio = new Audio(`music/music_${currentMusicIndex}.mp3`);
+            currentAudio.volume = 0;
+            currentAudio.loop = false;
+
+            currentAudio.addEventListener('ended', function() { nextTrack(); });
+            currentAudio.play().catch(e => console.log("오디오 대기"));
+
+            let vol = 0;
+            const fadeInInterval = setInterval(() => {
+                if (vol < 0.9) { vol += 0.1; if(currentAudio) currentAudio.volume = vol; } 
+                else { if(currentAudio) currentAudio.volume = 1.0; clearInterval(fadeInInterval); }
+            }, 50);
+        }
+
+        function stopMusicWithFade() {
+            if (!currentAudio) return;
+            let vol = currentAudio.volume;
+            const fadeOutInterval = setInterval(() => {
+                if (vol > 0.1) { vol -= 0.1; if(currentAudio) currentAudio.volume = vol; } 
+                else { clearInterval(fadeOutInterval); if(currentAudio) { currentAudio.pause(); currentAudio.volume = 0; } }
+            }, 50);
+        }
+
+        /* 💻 PC 브라우저 마우스 드래그 스크롤 */
+        const slider = document.getElementById('toolbarContainer');
+        let isDown = false;
+        let startX;
+        let scrollLeft;
+
+        slider.addEventListener('mousedown', (e) => {
+            isDown = true;
+            startX = e.pageX - slider.offsetLeft;
+            scrollLeft = slider.scrollLeft;
+        });
+        slider.addEventListener('mouseleave', () => { isDown = false; });
+        slider.addEventListener('mouseup', () => { isDown = false; });
+        slider.addEventListener('mousemove', (e) => {
+            if(!isDown) return;
+            e.preventDefault();
+            const x = e.pageX - slider.offsetLeft;
+            const walk = (x - startX) * 1.5; 
+            slider.scrollLeft = scrollLeft - walk;
+        });
+
+        // 초기 세팅
+        const initialTracks = themeMusicMap[currentTheme];
+        currentMusicIndex = initialTracks[currentTrackSubIndex];
+        
+        renderLanguage(); 
+        updateDisplay();
+        toggleRandom(); 
+    </script>
+</body>
+</html>
